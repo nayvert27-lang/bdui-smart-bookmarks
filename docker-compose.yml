@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bookmarks}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bookmarks}
+      POSTGRES_DB: ${POSTGRES_DB:-bookmarks}
+    ports: ["${POSTGRES_PORT:-5432}:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro   # выполняет *.sql по порядку при первом запуске
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bookmarks} -d ${POSTGRES_DB:-bookmarks}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mongo:
+    image: mongo:7
+    ports: ["${MONGO_PORT:-27017}:27017"]
+    volumes: [mongodata:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  go-core:
+    build: ./go-core-service
+    depends_on:
+      postgres: {condition: service_healthy}
+      mongo: {condition: service_healthy}
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-bookmarks}:${POSTGRES_PASSWORD:-bookmarks}@postgres:5432/${POSTGRES_DB:-bookmarks}?sslmode=disable
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DB: ${MONGO_DB:-bdui}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      ENRICH_URL: http://python-admin:8000
+      BDUI_API_URL: http://localhost:8080
+    ports: ["${GO_CORE_PORT:-8080}:8080"]
+    restart: unless-stopped
+
+  python-admin:
+    build: ./python-admin-service
+    depends_on:
+      postgres: {condition: service_healthy}
+      mongo: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-bookmarks}:${POSTGRES_PASSWORD:-bookmarks}@postgres:5432/${POSTGRES_DB:-bookmarks}
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DB: ${MONGO_DB:-bdui}
+      LLM_API_URL: ${LLM_API_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      ENRICH_ALLOW_PRIVATE: ${ENRICH_ALLOW_PRIVATE:-0}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-}
+    ports: ["${PYTHON_ADMIN_PORT:-8000}:8000"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  mongodata:

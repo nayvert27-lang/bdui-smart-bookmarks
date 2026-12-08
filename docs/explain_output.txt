@@ -1,0 +1,264 @@
+##### BEFORE: tables + primary keys only (no 002_indexes.sql) — 500000 bookmarks
+=== Q1 full-text search (one user)
+                                              QUERY PLAN                                               
+-------------------------------------------------------------------------------------------------------
+ Limit (actual rows=10 loops=1)
+   Buffers: shared hit=7708 read=17310
+   ->  Gather Merge (actual rows=10 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=7708 read=17310
+         ->  Sort (actual rows=9 loops=3)
+               Sort Key: (ts_rank(search_vector, '''postgr'' & ''index'''::tsquery)) DESC
+               Sort Method: top-N heapsort  Memory: 26kB
+               Buffers: shared hit=7708 read=17310
+               Worker 0:  Sort Method: top-N heapsort  Memory: 26kB
+               Worker 1:  Sort Method: top-N heapsort  Memory: 26kB
+               ->  Parallel Seq Scan on bookmarks (actual rows=51 loops=3)
+                     Filter: ((search_vector @@ '''postgr'' & ''index'''::tsquery) AND (user_id = 42))
+                     Rows Removed by Filter: 166616
+                     Buffers: shared hit=7634 read=17310
+ Planning:
+   Buffers: shared hit=88 read=20
+ Planning Time: 0.592 ms
+ Execution Time: 29.362 ms
+(20 rows)
+
+=== Q1b full-text search (global, rare term)
+                        QUERY PLAN                         
+-----------------------------------------------------------
+ Limit (actual rows=10 loops=1)
+   Buffers: shared hit=7730 read=17214
+   ->  Seq Scan on bookmarks (actual rows=10 loops=1)
+         Filter: (search_vector @@ '''quantum'''::tsquery)
+         Rows Removed by Filter: 499990
+         Buffers: shared hit=7730 read=17214
+ Planning Time: 0.050 ms
+ Execution Time: 55.726 ms
+(8 rows)
+
+=== Q2 recent bookmarks of a user
+                                 QUERY PLAN                                 
+----------------------------------------------------------------------------
+ Limit (actual rows=5 loops=1)
+   Buffers: shared hit=7836 read=17182
+   ->  Gather Merge (actual rows=5 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=7836 read=17182
+         ->  Sort (actual rows=5 loops=3)
+               Sort Key: created_at DESC
+               Sort Method: top-N heapsort  Memory: 25kB
+               Buffers: shared hit=7836 read=17182
+               Worker 0:  Sort Method: top-N heapsort  Memory: 25kB
+               Worker 1:  Sort Method: top-N heapsort  Memory: 25kB
+               ->  Parallel Seq Scan on bookmarks (actual rows=167 loops=3)
+                     Filter: (user_id = 42)
+                     Rows Removed by Filter: 166500
+                     Buffers: shared hit=7762 read=17182
+ Planning:
+   Buffers: shared hit=14
+ Planning Time: 0.060 ms
+ Execution Time: 16.998 ms
+(20 rows)
+
+=== Q3 unread block
+                                QUERY PLAN                                 
+---------------------------------------------------------------------------
+ Limit (actual rows=3 loops=1)
+   Buffers: shared hit=7932 read=17086
+   ->  Gather Merge (actual rows=3 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=7932 read=17086
+         ->  Sort (actual rows=3 loops=3)
+               Sort Key: created_at DESC
+               Sort Method: top-N heapsort  Memory: 25kB
+               Buffers: shared hit=7932 read=17086
+               Worker 0:  Sort Method: top-N heapsort  Memory: 25kB
+               Worker 1:  Sort Method: top-N heapsort  Memory: 25kB
+               ->  Parallel Seq Scan on bookmarks (actual rows=53 loops=3)
+                     Filter: ((NOT is_read) AND (user_id = 42))
+                     Rows Removed by Filter: 166614
+                     Buffers: shared hit=7858 read=17086
+ Planning:
+   Buffers: shared hit=3
+ Planning Time: 0.066 ms
+ Execution Time: 22.544 ms
+(20 rows)
+
+=== Q4 tag filter
+                                        QUERY PLAN                                         
+-------------------------------------------------------------------------------------------
+ Limit (actual rows=10 loops=1)
+   Buffers: shared hit=80 read=957 written=841
+   ->  Sort (actual rows=10 loops=1)
+         Sort Key: b.created_at DESC
+         Sort Method: top-N heapsort  Memory: 25kB
+         Buffers: shared hit=80 read=957 written=841
+         ->  Nested Loop (actual rows=34 loops=1)
+               Buffers: shared hit=80 read=957 written=841
+               ->  Seq Scan on bookmark_tags bt (actual rows=34 loops=1)
+                     Filter: (tag_id = 7)
+                     Rows Removed by Filter: 166632
+                     Buffers: shared hit=2 read=899 written=791
+               ->  Index Scan using bookmarks_pkey on bookmarks b (actual rows=1 loops=34)
+                     Index Cond: (id = bt.bookmark_id)
+                     Buffers: shared hit=78 read=58 written=50
+ Planning:
+   Buffers: shared hit=116 read=13
+ Planning Time: 0.445 ms
+ Execution Time: 7.764 ms
+(19 rows)
+
+=== Q5 CTR report (last hour, one screen)
+                                                        QUERY PLAN                                                        
+--------------------------------------------------------------------------------------------------------------------------
+ Finalize GroupAggregate (actual rows=8 loops=1)
+   Group Key: button_id
+   Buffers: shared hit=6568
+   ->  Gather Merge (actual rows=24 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=6568
+         ->  Partial GroupAggregate (actual rows=8 loops=3)
+               Group Key: button_id
+               Buffers: shared hit=6568
+               ->  Sort (actual rows=1198 loops=3)
+                     Sort Key: button_id
+                     Sort Method: quicksort  Memory: 133kB
+                     Buffers: shared hit=6568
+                     Worker 0:  Sort Method: quicksort  Memory: 60kB
+                     Worker 1:  Sort Method: quicksort  Memory: 60kB
+                     ->  Parallel Seq Scan on ui_click_events (actual rows=1198 loops=3)
+                           Filter: ((screen_name = 'main_menu'::text) AND (created_at >= (now() - '01:00:00'::interval)))
+                           Rows Removed by Filter: 165468
+                           Buffers: shared hit=6494
+ Planning:
+   Buffers: shared hit=54 read=1 written=1
+ Planning Time: 0.159 ms
+ Execution Time: 13.619 ms
+(24 rows)
+
+
+##### AFTER: with migrations/002_indexes.sql
+=== Q1 full-text search (one user)
+                                              QUERY PLAN                                               
+-------------------------------------------------------------------------------------------------------
+ Limit (actual rows=10 loops=1)
+   Buffers: shared hit=157 read=111
+   ->  Sort (actual rows=10 loops=1)
+         Sort Key: (ts_rank(search_vector, '''postgr'' & ''index'''::tsquery)) DESC
+         Sort Method: top-N heapsort  Memory: 26kB
+         Buffers: shared hit=157 read=111
+         ->  Bitmap Heap Scan on bookmarks (actual rows=152 loops=1)
+               Recheck Cond: ((user_id = 42) AND (search_vector @@ '''postgr'' & ''index'''::tsquery))
+               Heap Blocks: exact=152
+               Buffers: shared hit=154 read=111
+               ->  BitmapAnd (actual rows=0 loops=1)
+                     Buffers: shared hit=108 read=5
+                     ->  Bitmap Index Scan on idx_bookmarks_user_created (actual rows=500 loops=1)
+                           Index Cond: (user_id = 42)
+                           Buffers: shared hit=3 read=5
+                     ->  Bitmap Index Scan on idx_bookmarks_search_gin (actual rows=152253 loops=1)
+                           Index Cond: (search_vector @@ '''postgr'' & ''index'''::tsquery)
+                           Buffers: shared hit=105
+ Planning:
+   Buffers: shared hit=170 read=17
+ Planning Time: 0.740 ms
+ Execution Time: 14.383 ms
+(22 rows)
+
+=== Q1b full-text search (global, rare term)
+                                     QUERY PLAN                                     
+------------------------------------------------------------------------------------
+ Limit (actual rows=10 loops=1)
+   Buffers: shared hit=3
+   ->  Bitmap Heap Scan on bookmarks (actual rows=10 loops=1)
+         Recheck Cond: (search_vector @@ '''quantum'''::tsquery)
+         Heap Blocks: exact=1
+         Buffers: shared hit=3
+         ->  Bitmap Index Scan on idx_bookmarks_search_gin (actual rows=10 loops=1)
+               Index Cond: (search_vector @@ '''quantum'''::tsquery)
+               Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=1
+ Planning Time: 0.067 ms
+ Execution Time: 0.022 ms
+(13 rows)
+
+=== Q2 recent bookmarks of a user
+                                       QUERY PLAN                                       
+----------------------------------------------------------------------------------------
+ Limit (actual rows=5 loops=1)
+   Buffers: shared hit=4 read=4
+   ->  Index Scan using idx_bookmarks_user_created on bookmarks (actual rows=5 loops=1)
+         Index Cond: (user_id = 42)
+         Buffers: shared hit=4 read=4
+ Planning:
+   Buffers: shared hit=8
+ Planning Time: 0.035 ms
+ Execution Time: 0.028 ms
+(9 rows)
+
+=== Q3 unread block
+                                      QUERY PLAN                                       
+---------------------------------------------------------------------------------------
+ Limit (actual rows=3 loops=1)
+   Buffers: shared hit=2 read=4
+   ->  Index Scan using idx_bookmarks_user_unread on bookmarks (actual rows=3 loops=1)
+         Index Cond: (user_id = 42)
+         Buffers: shared hit=2 read=4
+ Planning:
+   Buffers: shared hit=3
+ Planning Time: 0.023 ms
+ Execution Time: 0.023 ms
+(9 rows)
+
+=== Q4 tag filter
+                                         QUERY PLAN                                          
+---------------------------------------------------------------------------------------------
+ Limit (actual rows=10 loops=1)
+   Buffers: shared hit=137 read=39
+   ->  Sort (actual rows=10 loops=1)
+         Sort Key: b.created_at DESC
+         Sort Method: top-N heapsort  Memory: 25kB
+         Buffers: shared hit=137 read=39
+         ->  Nested Loop (actual rows=34 loops=1)
+               Buffers: shared hit=134 read=39
+               ->  Bitmap Heap Scan on bookmark_tags bt (actual rows=34 loops=1)
+                     Recheck Cond: (tag_id = 7)
+                     Heap Blocks: exact=34
+                     Buffers: shared hit=34 read=3
+                     ->  Bitmap Index Scan on idx_bookmark_tags_tag (actual rows=34 loops=1)
+                           Index Cond: (tag_id = 7)
+                           Buffers: shared read=3
+               ->  Index Scan using bookmarks_pkey on bookmarks b (actual rows=1 loops=34)
+                     Index Cond: (id = bt.bookmark_id)
+                     Buffers: shared hit=100 read=36
+ Planning:
+   Buffers: shared hit=135 read=7
+ Planning Time: 0.366 ms
+ Execution Time: 0.361 ms
+(22 rows)
+
+=== Q5 CTR report (last hour, one screen)
+                                                    QUERY PLAN                                                    
+------------------------------------------------------------------------------------------------------------------
+ HashAggregate (actual rows=8 loops=1)
+   Group Key: button_id
+   Batches: 1  Memory Usage: 24kB
+   Buffers: shared hit=143 read=30
+   ->  Bitmap Heap Scan on ui_click_events (actual rows=3593 loops=1)
+         Recheck Cond: ((screen_name = 'main_menu'::text) AND (created_at >= (now() - '01:00:00'::interval)))
+         Heap Blocks: exact=143
+         Buffers: shared hit=143 read=30
+         ->  Bitmap Index Scan on idx_events_screen_time (actual rows=3593 loops=1)
+               Index Cond: ((screen_name = 'main_menu'::text) AND (created_at >= (now() - '01:00:00'::interval)))
+               Buffers: shared read=30
+ Planning:
+   Buffers: shared hit=97 read=3
+ Planning Time: 0.216 ms
+ Execution Time: 0.929 ms
+(15 rows)
+

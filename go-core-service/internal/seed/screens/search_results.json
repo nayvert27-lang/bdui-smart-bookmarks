@@ -1,0 +1,19 @@
+{
+  "name": "search_results",
+  "description": "List of bookmarks. Params: q (full-text), tag, filter=unread|notes.",
+  "layout": {
+    "parse_mode": "HTML",
+    "blocks": [
+      {"id": "title_query", "type": "text", "show_if": "has_query", "text": "🔎 Results for <b>{{query}}</b>"},
+      {"id": "title_tag", "type": "text", "show_if": "has_tag", "text": "🏷 Items tagged <b>#{{tag}}</b>"},
+      {"id": "title_all", "type": "text", "show_if": "!has_query", "text": "📋 <b>Saved items</b> (filter: {{param.filter}})"},
+      {"id": "results", "type": "bookmark_list", "source": {"type": "auto", "limit": 8},
+       "empty": "\nNothing found. Try different keywords."},
+      {"id": "results_actions", "type": "button_grid", "columns": 2, "buttons": [
+        {"id": "btn_new_search", "text": "🔎 New search",
+         "action": {"type": "prompt", "mode": "search", "text": "Send keywords to search."}},
+        {"id": "btn_back", "text": "⬅️ Menu", "action": {"type": "navigate", "screen": "main_menu"}}
+      ]}
+    ]
+  }
+}

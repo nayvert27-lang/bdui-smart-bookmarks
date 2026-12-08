@@ -1,0 +1,34 @@
+{
+  "name": "main_menu",
+  "description": "Home screen. Unread / audio-notes blocks are promoted based on the user's history.",
+  "layout": {
+    "parse_mode": "HTML",
+    "blocks": [
+      {"id": "header", "type": "text", "pinned": true,
+       "text": "📚 <b>Smart Bookmarks</b>\nHi {{user.first_name}}! You have <b>{{stats.total}}</b> saved items ({{stats.unread}} unread)."},
+      {"id": "empty_hint", "type": "text", "show_if": "no_bookmarks",
+       "text": "\nSend me a link or any text and I will save it and tag it automatically."},
+      {"id": "unread_block", "type": "group", "show_if": "has_unread", "boost_on": "unread",
+       "children": [
+         {"id": "unread_list", "type": "bookmark_list", "text": "\n<b>📖 Unread articles</b>",
+          "source": {"type": "unread", "limit": 3}}
+       ]},
+      {"id": "notes_block", "type": "group", "show_if": "has_notes", "boost_on": "audio_notes",
+       "children": [
+         {"id": "notes_list", "type": "bookmark_list", "text": "\n<b>🎙 Audio &amp; notes</b>",
+          "source": {"type": "notes", "limit": 3}}
+       ]},
+      {"id": "recent_list", "type": "bookmark_list", "show_if": "has_bookmarks", "text": "\n<b>🕘 Recently saved</b>",
+       "source": {"type": "recent", "limit": 3}},
+      {"id": "actions", "type": "button_grid", "columns": 2, "buttons": [
+        {"id": "btn_search", "text": "🔎 Search",
+         "action": {"type": "prompt", "mode": "search", "text": "What are you looking for? Send a few keywords."}},
+        {"id": "btn_tags", "text": "🏷 Tags", "action": {"type": "navigate", "screen": "tag_filter"}},
+        {"id": "btn_unread_all", "text": "📖 All unread", "show_if": "has_unread",
+         "action": {"type": "navigate", "screen": "search_results", "params": {"filter": "unread"}}},
+        {"id": "btn_all", "text": "📋 All items", "show_if": "has_bookmarks",
+         "action": {"type": "navigate", "screen": "search_results"}}
+      ]}
+    ]
+  }
+}

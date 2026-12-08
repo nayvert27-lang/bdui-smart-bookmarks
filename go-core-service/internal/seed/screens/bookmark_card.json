@@ -1,0 +1,25 @@
+{
+  "name": "bookmark_card",
+  "description": "Detail view of one bookmark (needs ?bookmark_id=).",
+  "layout": {
+    "parse_mode": "HTML",
+    "blocks": [
+      {"id": "card", "type": "text",
+       "text": "{{bookmark.icon}} <b>{{bookmark.title}}</b>\n{{bookmark.domain}}\n\n{{bookmark.description}}\n{{bookmark.content}}\n\n{{bookmark.tags}}\nStatus: <i>{{bookmark.status}}</i>"},
+      {"id": "card_actions", "type": "button_grid", "columns": 2, "buttons": [
+        {"id": "btn_open", "text": "🔗 Open", "show_if": "bookmark_has_url",
+         "action": {"type": "url", "url": "{{bookmark.url}}"}},
+        {"id": "btn_mark_read", "text": "✅ Mark read", "show_if": "bookmark_unread",
+         "action": {"type": "callback", "name": "mark_read", "params": {"bookmark_id": "{{bookmark.id}}"},
+                    "then": {"type": "navigate", "screen": "bookmark_card", "params": {"bookmark_id": "{{bookmark.id}}"}}}},
+        {"id": "btn_mark_unread", "text": "↩️ Mark unread", "show_if": "bookmark_read",
+         "action": {"type": "callback", "name": "mark_unread", "params": {"bookmark_id": "{{bookmark.id}}"},
+                    "then": {"type": "navigate", "screen": "bookmark_card", "params": {"bookmark_id": "{{bookmark.id}}"}}}},
+        {"id": "btn_delete", "text": "🗑 Delete",
+         "action": {"type": "callback", "name": "delete", "params": {"bookmark_id": "{{bookmark.id}}"},
+                    "then": {"type": "navigate", "screen": "main_menu"}}},
+        {"id": "btn_back", "text": "⬅️ Menu", "action": {"type": "navigate", "screen": "main_menu"}}
+      ]}
+    ]
+  }
+}

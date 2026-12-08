@@ -1,0 +1,15 @@
+{
+  "name": "tag_filter",
+  "description": "Tag cloud rendered as a button grid; tapping a tag opens search_results?tag=.",
+  "layout": {
+    "parse_mode": "HTML",
+    "blocks": [
+      {"id": "tags", "type": "tag_list", "columns": 2, "text": "🏷 <b>Your tags</b>",
+       "source": {"type": "tags", "limit": 12},
+       "empty": "\nNo tags yet. Save a link and I will tag it for you."},
+      {"id": "tags_actions", "type": "button_grid", "columns": 1, "buttons": [
+        {"id": "btn_back", "text": "⬅️ Menu", "action": {"type": "navigate", "screen": "main_menu"}}
+      ]}
+    ]
+  }
+}
